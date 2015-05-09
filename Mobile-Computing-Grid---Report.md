@@ -19,12 +19,15 @@ In recent theoretical studies, [1], [3], [4], [5], the simulations provide insig
  
 Figure 1 Mobile Computing Grid witn Node Characterization for Task Load Balance
 
-To test our MCG offering, Ad-Hoc 10 (AH10), we developed a proof-of-concept application that would demonstrate the functionality and performance of our cluster. Our results indicated a significant speedup in performance by distributing the task optimally through MCG while also increasing reliability. 
+To test our MCG offering, Ad-Hoc 10 (AH10), we developed a proof-of-concept application that would demonstrate the functionality and performance of our cluster. Our results indicated a significant speedup in performance by distributing the task optimally through MCG while also increasing reliability.
+ 
 II.	BACKGROUND AND MOTIVATION
 In this section, we discuss the background details that are needed to understand our MCG offering. 
+
 A.	Mobile Cluster Application Cycle
 The Mobile Cluster Application Cycle is shown in Figure 2. AH10 follows this application cycle to set up the computing cluster. The Application Cycle starts with a user logging into the application. This allows the application to verify the device owner. From there, the device owner is able to configure the amount of resources that will be allotted to the cluster. The next step sees the mobile device attempt to connect to the cluster. If there is no cluster, the device will create a new cluster. If there is an existing cluster, the device will connect to it. 
 Once the cluster is setup, the cluster will request resources to complete the tasks. Once the resources are allocated, the tasks will be queued. If it is a valid queue, the task will be process and then the results will be posted. The cluster is now ready to handle a new task. 
+
 B.	Basic System Components of the MCG
 These are the basic components that are integral to the workings of a Mobile Computing Grid: 
 •	Cluster Head: This is the mobile device that is selected as the group owner. The Cluster Head is in charge of assigning the tasks and then compiling the final results that are sent from the Cluster Nodes.
@@ -35,36 +38,48 @@ These are the basic components that are integral to the workings of a Mobile Com
 •	Task Queue: List of allocated tasks waiting to be executed on the Cluster Network.
 •	User Application: An application that can use the MCG for distributed parallel computing.
 •	Cluster Interface: The API that sits between the cluster network and the user application. The Cluster Interface is used for allocating resources, scheduling tasks, and compiling the results.
+
 C.	Android Wi-Fi Direct API
 The Android Wi-Fi Direct API was used in the initial step of creating the ad-hoc network cluster. This API allows users to directly connect to another Android device without the need for an intermediate access point. Wi-Fi Direct provides calls for device discovery and handles the network updates. A Wi-Fi connection was desired due to the increased distance provided over a Bluetooth connection.
 III.	AD-HOC 10
 Ad-Hoc 10 uses the Wi-Fi Direct API to establish client/server connections between the devices. During initial node registration, the Cluster Node sends the current battery charge, processor core count and frequency to the Cluster Head. The Cluster Head will then rank the node in relation to the other Cluster Nodes. The tasks are assigned to the various nodes using this ranking. The Cluster Nodes with more available compute power will get the more compute intensive tasks while the nodes with less compute power will get the least compute intensive tasks. The Cluster Head is in charge of maintaining the rankings and assigning the tasks to the Cluster Nodes. 
 The task definitions are expected to inherit from the base Java Object class. The API then transmits and receives the tasks as Java Objects. This allows for a uniform communication channel for sending and receiving tasks to the middleware API. When the Java Object is sent to the Cluster Node, the node will run the task on all its available threads to maximize performance.
+
 A.	Expected Cluster Resource - Dynamic
 The application is to be implemented on both the Cluster Head and the Cluster Node so that the application is able to dynamically assign roles during the registration process. During the initial registration process of two nodes, one of them will be selected as the Cluster Head and the other will be set to a Cluster Node. All subsequent devices will be added as a Cluster Node. The application will update roles during the clusters topography changes (i.e. mobility and device energy level.
 The Cluster Head is notified as soon as resources become available to the cluster allowing it to allocate resources in real time. These notifications happen dynamically during application runtime. This is necessary due to the ever-changing behavior of ad-hoc networks. The Cluster Interface notifies the Cluster Head application when the resources fluctuate as devices register and de-register from the cluster.
+
 B.	Mobile Computing Grid (MCG) Android API
 The Mobile Computing Grid API simplifies resource allocation to the user application by providing three active network interfaces:
 •	ScheduleTask: Accepts a queued task in the form of a Java Object. The task is then transmitted over the network to the assigned Cluster Node.
 •	ReceiveResults: Receives a computed task and the results in the form of a Java Object. The results are queued up for reception to the Cluster Head. 
 •	AllocateNode: Updates the resource list provided to the Cluster Head. The Cluster Head can then select resources for task execution available from the resource list.
 In Figure 3, the three aforementioned interfaces are used with the Cluster Network and the Cluster Interface. The Cluster Interface continuously updates the application on the Cluster Head with the available resources. The Cluster Head can begin execution by generating tasks and sending them to the Cluster Interface. The Cluster Interface will then send the tasks to the Cluster Network where they will be sent to their intended Cluster Nodes. Each Cluster Node will then execute the task and return the results to the Cluster Head via the Cluster Interface. The application’s execution is complete when all expected tasks return completed and non-expected events are handled.
+
 IV.	IMPLEMENTATION
 The Cluster Network uses the Android Wi-Fi Direct API to handle device  discovery and network updates.  WiFiServiceDiscoveryActivity is the Android Activity that makes the device discovery possible. An Android Broadcast registers with the activity and listens for other device broadcasts on the Wi-Fi Direct channel. The application must inherit this activity to be able to receive messages from the cluster network. These network messages will update the User Interface and display the application results. It is imperative that no computation is done on this activity thread. When the Cluster Head assigns a task, a new thread will handle the execution of this task. 
+
 After the Wi-Fi Direct Protocol completes establishing a successful connection, the client and server sockets are used to transfer data between each node. The Cluster Head is selected by the Wi-Fi Direct Protocol. The Cluster Head will create a client socket thread for each new connection. The new client communication stream is handled by the ClusterConnect  class.
+
 A.	ClusterConnect and TaskManager Classes
 The ClusterConnect class implements the Java Runnable interface. On instantiation, it requires a valid socket and handle to the main activity. ClusterConnect objects allow the Cluster Interface to queue tasks for transmission and reception and are maintained by a linked-list. Each ClusterConnect object is paired with a TaskManager object. 
 The TaskManager object is multithreaded and asynchronously handles tasks for transmission and reception on a First-Come-First-Serve basis. The ClusterConnect write function invokes the TaskManager who queues up the task and serializes it into a byte stream. This byte stream is then sent over the socket connection to the intended node. On reception, the TaskManager deserializes the byte stream into a task that is queued up for the application to handle. The received tasks can either be queued tasks for computation, completion results, or the client node heartbeat. The ClusterConnect class and the TaskManager class allow for safe decoupling between the application and the Cluster Network. The goal of the decoupling is to remove application latency from the Cluster Network and reduce overhead by only sending messages with a single task.
+
 B.	Node Characterization
 Each Cluster Node is characterized by its current battery charge, core count, core frequency, Wi-Fi RSSI, and relative mobility. This information allows the Cluster Head to intelligently divide the workload among the Cluster Nodes. The Cluster Nodes automatically send their node properties after establishing a connection.
+
 C.	Reliability Algorithm
 Ad-hoc networks are inherently unstable and mobile ad-hoc networks must deal with Cluster Nodes entering and exiting the Cluster Network. In order to ensure that all tasks are completed, we added a “heartbeat” to every Cluster Node. The heartbeat checks in with the Cluster Head every second. If the Cluster Head assigned a task to a Cluster Node that has missed an expected heartbeat, the Cluster Head will reassign the task to another free node. The results of this experiment will be shown in the Results Section.
+
 V.	EXPERIMENTAL SETUP
+
 A.	Prime Number Generator
 We developed a simple Prime Number Generator to be our test workload. It is very scalable (change index) and highly parallel (send ranges to nodes). The Cluster Head application will see how many cores are available in the Cluster Network and divide the range by this number. Since higher ranges are more compute intensive, the Cluster Head will then send the highest range to the mobile device with the highest processor frequency.
 For example, if a dual-core 1.5 Ghz device and a quad-core 2.0 Ghz device connect to the Cluster Head, we will divide the range by six since there are six available cores. We will then send the first third of the range to the 1.5 Ghz device and the send the next two-thirds to the 2.0 Ghz device. This algorithm provides a significant speedup that will be seen in the Results Section.
+
 B.	Devices
 In Table 1, the devices that were used for our experiments are listed along with a few of their properties. For all of the tests, the Samsung Galaxy S4 was used as the Cluster Head. For the experiments with only a single worked node, the Nexus 7 was used. In the two-node test, the Nexus 7 and the Motorola X were used. 
+
 TABLE I. 	TABLE OF DEVICES USED IN EXPERIMENTS
 Device Models	Processor Properties
 	Cores	CPU Type	CPU Freq. (GHz)	OS Version
@@ -72,11 +87,15 @@ Samsung Galaxy S4	4	ARMv7	1.73	Android 4.4
 Nexus 7 ASUS	4	ARMv7	1.51	Android 5.0
 HTC Droid DNA	4	ARMv7	1.51	Android 4.4
 Motorola X 2nd Gen	4	ARMv7	2.46	Android 5.0
+
 C.	Test Cases
 The experiments aimed to show the performance and reliability improvements of the API. The first set of experiments dealt with performance. One, two and three nodes were used to compute the prime numbers for three different ranges. These tests were each ran five times for both single-threaded and multi-threaded. 
 The second set of experiments dealt with reliability. These experiments consisted of a cluster of a Cluster Head and two Cluster Nodes. The Cluster Network would be setup and then one Cluster Node would disconnect. The goal was to see if the Cluster Head would detect that a node was lost and reallocate the task to an available node.
+
 VI.	RESULTS
+
 In this section, the results of the experiments are presented.
+
 A.	Performance Tests
 The first test that was performed was to run the prime number generator across one, two and three node configurations using only one thread per node to ensure that our API was working as expected. In Figure 4, there is a significant improvement with each additional node added to the Cluster Network. There is a 39% speedup between one node and three nodes when they search for primes in the first 100,000 numbers.
   
@@ -93,9 +112,11 @@ The results showed that there was a downside to using more nodes. The more nodes
 Fig. 5.	Total Latency Observed for all test runs with one Cluster Node
  
 Fig. 6.	Total Latency Observed for all test runs with three Cluster Nodes
+
 B.	Reliability Tests
 The Reliability tests consisted of creating a cluster with one Cluster Head and two Cluster Nodes. Once the Cluster Network was built, one Cluster Node would be disconnected indefinitely. Two different test cases were used for this experiment. Case 1 consisted of disconnecting the low CPU frequency node (Nexus 7) and Case 2 consisted of disconnecting the high CPU frequency node (Motorola X). The nodes were disconnected after the tasks had already been divided and queued but before they were executed. The Cluster Head would see that the node disconnected (via heartbeat) and reassign the task to the connected node once it completed its original task.
 In Table 2, the results show what happens when one node drops off. The execution time is in line with the results for single-threaded one node applications. This shows that the reliability algorithm works. Before implementing the reliability algorithm, the Cluster Head would remain in an endless loop waiting for the disconnected node to complete its task. Additionally, the results also show how important CPU Frequency is to performance. Case 2 is much slower than Case 1 because the low frequency device is used in Case 2.
+
 TABLE II. 	TABLE OF RELIABILITY RESULTS
 Numbers Searched	Test Case Results
 	Case 1 Average Execution Time (ms)	Case 1 STD	Case 2 Average Execution Time (ms)	Case 2 STD
@@ -103,18 +124,23 @@ Numbers Searched	Test Case Results
 200K	12725	517	14379	45
 500K	69532	1422	80992	142
 
+
 VII.	FUTURE WORK
 There can still be further improvements to increase performance after a node drops off the networks. The reliability algorithm can restructure the workload so that the new node only has to recompute from where the failed node stopped and does not have to recompute the whole task. Additional functionality to be added would deal with optimizations for battery saving and API for dynamic definition and execution of serialized objects. There are further experiments that we would like to test. We discussed the possibility of a two-hop ad-hoc network.
+
 VIII.	RELATED WORK
 In the MOSET Project [1], the simulation model is used to test the computation model of a Mobile Computing Cluster Kernel. The goal of this model was to integrate mobile devices with static wired nodes to create a mobile cluster. Various system parameters were defined and load performance was evaluated. Results showed up to a 9x speedup was achievable by using 16 heterogeneous mobiles nodes.
 The authors of [2] implemented a Device-to-Device (D2D) communication model in conjunction with routing the cellular LTE base station data to an infrastructure-less Wi-Fi network. They provided a protocol to transfer Group Owners (GO) based on the RSSI to the LTE base station.
 The authors of [3] show the performance of various formation algorithms. They used the Highest-Degree Heuristic and Lowest ID Heuristic algorithms. They also offered a Weighted Cluster Algorithm (WCA) that uses a learning automata based on node mobility. Simulation results show that WCA reduces overhead of using network affirmation packets to improve performance.
 In [4], the authors propose the use of the Energy-Efficient Resource Allocation (EERA) algorithm with mobility prediction for cluster information (EERAC) in consideration for the advanced requirement of computation resources while nodes connect to a network. The authors use task type and any dependencies on the given task to assign optimal tasks. They also used Gauss Markov and reference Point Group Mobility Prediction algorithms to predict mobility of all the nodes in the network.
 To improve reliability of resource allocation, [5] identified fault tolerant resource allocation schemes. Simulation studies conducted indicate that task replication provides superior reliability in MANET formations. It also identified that task replication does not completely bound network reliability for multiple failure cases.
+
 IX.	CONCLUSION
 This project shows an initial multi-threaded implementation of a Mobile Computing Grid API for Android. Theoretical research led to the design of the MCG middleware that allowed this project to come to fruition. The results indicated that MCG could serve as a novel building block for a scalable computing mobile network for parallelized group oriented task completion.
+
 X.	ACKNOWLEDGEMENTS
 The authors of this paper would like to thank Professor Violet Syrotiuk for her support and assistance throughout the duration of this project.
+
 XI.	REFERENCES
 [1]	 [1] Mohamed, M. A., A. Vijay Srinivas, and D. Janakiram. "Moset: An anonymous remote mobile cluster computing paradigm." Journal of Parallel and Distributed Computing 65.10 (2005): 1212-1222.
 [2]	[2] Asadi, Arash, and Vincenzo Mancuso. "WiFi Direct and LTE D2D in action."Wireless Days (WD), 2013 IFIP. IEEE, 2013.
